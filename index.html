@@ -135,7 +135,8 @@ const ANOS=[];for(let a=ANO_INICIAL;a<=Math.max(ANO_ATUAL+1,ANO_INICIAL);a++)ANO
 const CORES_ANO=["#8B3515","#2A6040","#9A6A10","#1A4A6A","#6B3A1A","#8B1616","#4A3A08"]; // cores já usadas na paleta C
 const corAno=a=>CORES_ANO[((a-ANO_INICIAL)%CORES_ANO.length+CORES_ANO.length)%CORES_ANO.length];
 const ANOS_A_FRENTE=6; // até quantos anos à frente um pagamento antecipado pode ser distribuído
-const hojeISO=()=>new Date().toISOString().slice(0,10);
+// Data de hoje no fuso do aparelho (toISOString usa UTC e, depois das 21h no Brasil, já marcava o dia seguinte)
+const hojeISO=()=>{const d=new Date();return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;};
 // Membro conta como pagante a partir do mês em "desde" (AAAA-MM). Sem "desde", conta o ano todo.
 const ativoEm=(mb,ano,m)=>!mb.desde||`${ano}-${String(m).padStart(2,"0")}`>=mb.desde;
 const ehAntecipado=(ano,m,data)=>!!data&&data.slice(0,7)<`${ano}-${String(m).padStart(2,"0")}`;
@@ -204,7 +205,7 @@ const EVENTOS=[
 ];
 
 const proxEventos=(max=5)=>{
-  const hoje=new Date().toISOString().slice(0,10);
+  const hoje=hojeISO();
   const lista=EVENTOS.filter(e=>e.data>=hoje).slice(0,max);
   if(!lista.length)return"";
   const linhas=lista.map(e=>{
@@ -677,7 +678,7 @@ function App(){
   const irAnoMembro=a=>{if(a===ano)return;setAno(a);setMonth(a===ANO_ATUAL?MES_ATUAL:a<ANO_ATUAL?12:1);setModalMbr(null);setCobrancaMassa(null);setMsgMassa(null);};
 
   const save=(nm,np,nd,npd)=>{
-    if(fromFB.current||!loaded.current)return;
+    if(viewOnly||fromFB.current||!loaded.current)return; // link só leitura nunca grava
     setSyncSt("salvando");clearTimeout(wTimer.current);
     const no=`bakiso-${ano}`;
     wTimer.current=setTimeout(()=>{
@@ -695,6 +696,7 @@ function App(){
   // Marca vários meses de uma vez (só preenche meses sem pagamento; nunca sobrescreve).
   // plano: [{ano, meses:[...], cria:bool}] (o primeiro item é o ano na tela)
   const lancar=(id,plano,status,data)=>{
+    if(viewOnly)return;
     const dt=data||hojeISO();
     plano.forEach(pt=>{
       if(pt.ano===ano){
@@ -720,7 +722,7 @@ function App(){
     const nxt=CICLO[(CICLO.indexOf(cur)+1)%4];
     const np={...pays,[id]:{...(pays[id]||{}),[m]:nxt}};
     // Grava ou remove a data do pagamento
-    const hoje=new Date().toISOString().slice(0,10);
+    const hoje=hojeISO();
     const npd={...payDates};
     if(nxt!==null){
       npd[id]={...(npd[id]||{}),[m]:data||hoje};
@@ -948,7 +950,7 @@ function App(){
                         </td>
                         <td style={{padding:"9px 12px",color:C.ink,cursor:"pointer"}} onClick={()=>setModalPag(mb)}>{mb.nome}</td>
                         <td style={{padding:"9px 12px",color:C.inkFade,textAlign:"center"}}>{mb.taxa===0?"Isento":`R$${mb.taxa}`}</td>
-                        <td style={{padding:"9px 12px"}}>{!s&&!ativoEm(mb,ano,month)?<span style={{fontSize:11,color:C.inkFade}}>antes da entrada</span>:<Pill st={s} onClick={()=>tog(mb.id,month)}/>}{s&&ehAntecipado(ano,month,payDates?.[mb.id]?.[month])&&<span style={{fontSize:10,color:C.ok,fontWeight:"bold",marginLeft:6}}>antecipado</span>}</td>
+                        <td style={{padding:"9px 12px"}}>{!s&&!ativoEm(mb,ano,month)?<span style={{fontSize:11,color:C.inkFade}}>antes da entrada</span>:<Pill st={s} onClick={viewOnly||syncSt==="conectando"?undefined:()=>tog(mb.id,month)}/>}{s&&ehAntecipado(ano,month,payDates?.[mb.id]?.[month])&&<span style={{fontSize:10,color:C.ok,fontWeight:"bold",marginLeft:6}}>antecipado</span>}</td>
                         <td style={{padding:"9px 8px",textAlign:"center"}}>
                           {!viewOnly&&<button onClick={()=>setModalMbr(mb)} title="Editar" style={{background:"transparent",border:"none",cursor:"pointer",fontSize:15,color:C.ocre,padding:"2px 6px"}}>✏</button>}
                         </td>
