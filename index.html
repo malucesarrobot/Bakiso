@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1"/>
-<title>Bakiso N'gunzo ria N'Zaze · Mensalidades 2026</title>
+<title>Bakiso N'gunzo ria N'Zaze · Mensalidades</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"/>
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&family=Crimson+Text:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet"/>
 <link rel="manifest" href="bakiso-manifest.json"/>
@@ -127,8 +127,13 @@ const PIX_CNPJ="36.862.126/0001-12";
 const PIX_RAW ="36862126000112";
 const NOME_CASA="Bakiso N'gunzo ria N'Zaze";
 const MES_ATUAL=new Date().getMonth()+1;
+const ANO_ATUAL=new Date().getFullYear();
+const ANO_INICIAL=2026; // primeiro ano com dados no Firebase (nó "bakiso-2026")
+// Anos disponíveis: de 2026 até o ano seguinte ao atual (cresce sozinho a cada ano)
+const ANOS=[];for(let a=ANO_INICIAL;a<=Math.max(ANO_ATUAL+1,ANO_INICIAL);a++)ANOS.push(a);
+const hojeISO=()=>new Date().toISOString().slice(0,10);
 
-// ─── CALENDÁRIO DE EVENTOS 2026 ───────────────────────────────────────────────
+// ─── CALENDÁRIO DE EVENTOS (2026 e 2027) ───────────────────────────────────────────────
 const EVENTOS=[
   {data:"2026-01-01",desc:"Almoço do dia 1°"},
   {data:"2026-01-10",desc:"Maza Lemba"},
@@ -155,6 +160,39 @@ const EVENTOS=[
   {data:"2026-11-07",desc:"Boteco da Mariana"},
   {data:"2026-11-21",desc:"Umbanda"},
   {data:"2026-12-05",desc:"Nkisi Ame"},
+  // 2027 — prévia, sujeita a alterações
+  {data:"2027-01-01",desc:"Almoço do dia 1°"},
+  {data:"2027-01-09",desc:"Maza Lemba"},
+  {data:"2027-01-19",desc:"Guidiá Mutuê do Pai de Santo"},
+  {data:"2027-01-20",desc:"Kimenga N'gongobila"},
+  {data:"2027-01-23",desc:"Candomblé N'gongobila"},
+  {data:"2027-02-13",desc:"Umbanda"},
+  {data:"2027-02-24",desc:"Kimenga Dandalunda"},
+  {data:"2027-02-27",desc:"Kikuela"},
+  {data:"2027-03-13",desc:"Umbanda"},
+  {data:"2027-03-27",desc:"Corte e Festa de Exu"},
+  {data:"2027-04-03",desc:"Jurema e Corte de Caboclo"},
+  {data:"2027-04-10",desc:"Festa de Caboclo"},
+  {data:"2027-04-24",desc:"Umbanda"},
+  {data:"2027-05-15",desc:"Feijoada Preto Velho"},
+  {data:"2027-05-29",desc:"Umbanda"},
+  {data:"2027-06-09",desc:"Kimenga N'kosi"},
+  {data:"2027-06-12",desc:"Makundê N'kosi"},
+  {data:"2027-06-26",desc:"Umbanda"},
+  {data:"2027-07-14",desc:"Kimenga N'zaze"},
+  {data:"2027-07-17",desc:"Tuabia N'zaze"},
+  {data:"2027-07-29",desc:"Mukondo 3 anos"},
+  {data:"2027-08-11",desc:"Kimenga Kavungo"},
+  {data:"2027-08-14",desc:"Kukuana"},
+  {data:"2027-09-12",desc:"Umbanda"},
+  {data:"2027-09-26",desc:"Cosme e Damião"},
+  {data:"2027-10-09",desc:"Umbanda"},
+  {data:"2027-10-23",desc:"Umbanda"}, // enviado como 23/09; confirmar
+  {data:"2027-11-02",desc:"Balaio Wumbi"},
+  {data:"2027-11-06",desc:"Boteco da Mariana"},
+  {data:"2027-11-20",desc:"Umbanda"},
+  {data:"2027-12-08",desc:"Kimenga N'kisi Ame e Lembá"},
+  {data:"2027-12-11",desc:"N'kisi Ame"},
 ];
 
 const proxEventos=(max=5)=>{
@@ -562,7 +600,11 @@ function ModalMembro({membro,onSave,onDelete,onClose}){
 function App(){
   const viewOnly=new URLSearchParams(window.location.search).get("view")==="1";
   const [tab,setTab]=useState("painel");
+  const [ano,setAno]=useState(Math.max(ANO_ATUAL,ANO_INICIAL));
   const [month,setMonth]=useState(MES_ATUAL);
+  // Último mês já "vencido" no ano exibido: 12 para anos passados, 0 para anos futuros
+  const mesLim=ano<ANO_ATUAL?12:ano>ANO_ATUAL?0:MES_ATUAL;
+  const trocarAno=a=>{if(a===ano)return;setAno(a);setMonth(a===ANO_ATUAL?MES_ATUAL:a<ANO_ATUAL?12:1);setModalPag(null);setModalMbr(null);setCobrancaMassa(null);setMsgMassa(null);};
   const [members,setMembers]=useState([]);
   const [pays,setPays]=useState({});
   const [doas,setDoas]=useState([]);
@@ -577,31 +619,49 @@ function App(){
   const [cobrancaMassa,setCobrancaMassa]=useState(null); // {lista, idx}
   const [msgMassa,setMsgMassa]=useState(null); // {lista, idx, texto, rascunho}
   const [showFm,setShowFm]=useState(false);
-  const [form,setForm]=useState({nome:"",valor:"",descricao:"",data:"2026-05-16"});
+  const [form,setForm]=useState({nome:"",valor:"",descricao:"",data:hojeISO()});
   const fromFB=useRef(false),loaded=useRef(false),wTimer=useRef(null);
 
+  // Cada ano fica num nó próprio do Firebase ("bakiso-2026", "bakiso-2027", ...).
+  // Os dados de anos anteriores nunca são alterados ao abrir um ano novo.
   useEffect(()=>{
-    const ref=db.ref("bakiso-2026");
+    const no=`bakiso-${ano}`;
+    loaded.current=false;setSyncSt("conectando");
+    setMembers([]);setPays({});setPayDates({});setDoas([]);
+    let semeando=false;
+    const ref=db.ref(no);
     ref.on("value",snap=>{
       const data=snap.val()||{};
+      if(!data.members){
+        // Ano ainda sem cadastro: copia os membros do ano anterior (ou a lista inicial).
+        if(semeando)return;semeando=true;
+        const seedObj=()=>{const obj={};SEED.forEach(m=>{obj[m.id]=m;});return obj;};
+        const origem=ano>ANO_INICIAL?db.ref(`bakiso-${ano-1}/members`).once("value").then(s=>s.val()):Promise.resolve(null);
+        origem.then(prev=>db.ref(`${no}/members`).set(prev||seedObj())).catch(()=>setSyncSt("erro"));
+        return;
+      }
       fromFB.current=true;
-      if(data.members){setMembers(Object.values(data.members).map(m=>({telefone:"",...m})).sort((a,b)=>a.id-b.id));}
-      else{const obj={};SEED.forEach(m=>{obj[m.id]=m;});db.ref("bakiso-2026/members").set(obj);setMembers([...SEED]);}
+      setMembers(Object.values(data.members).map(m=>({telefone:"",...m})).sort((a,b)=>a.id-b.id));
       setPays(data.pays||{});
       setPayDates(data.payDates||{});
       setDoas(Array.isArray(data.doas)?data.doas:Object.values(data.doas||{}));
       fromFB.current=false;loaded.current=true;setSyncSt("online");
     },()=>setSyncSt("erro"));
-    db.ref(".info/connected").on("value",s=>{if(loaded.current)setSyncSt(s.val()?"online":"offline");});
     return()=>ref.off();
+  },[ano]);
+  useEffect(()=>{
+    const c=db.ref(".info/connected");
+    c.on("value",s=>{if(loaded.current)setSyncSt(s.val()?"online":"offline");});
+    return()=>c.off();
   },[]);
 
   const save=(nm,np,nd,npd)=>{
     if(fromFB.current||!loaded.current)return;
     setSyncSt("salvando");clearTimeout(wTimer.current);
+    const no=`bakiso-${ano}`;
     wTimer.current=setTimeout(()=>{
       const mObj={};(nm||members).forEach(m=>{mObj[m.id]=m;});
-      db.ref("bakiso-2026").set({
+      db.ref(no).set({
         members:mObj,
         pays:np||pays,
         doas:nd||doas,
@@ -627,7 +687,7 @@ function App(){
   };
   const saveMembro=dados=>{let nm;if(modalMbr==="novo"){const nid=members.length>0?Math.max(...members.map(m=>m.id))+1:1;nm=[...members,{...dados,id:nid}].sort((a,b)=>a.id-b.id);}else nm=members.map(m=>m.id===modalMbr.id?{...m,...dados}:m);setMembers(nm);save(nm,null,null);setModalMbr(null);};
   const deleteMembro=()=>{const id=modalMbr.id,nm=members.filter(m=>m.id!==id),np={...pays};delete np[id];setMembers(nm);setPays(np);save(nm,np,null);setModalMbr(null);};
-  const addDoa=()=>{if(!form.nome||!form.valor)return;const nd=[...doas,{...form,id:Date.now(),valor:parseFloat(form.valor)}];setDoas(nd);save(null,null,nd);setForm({nome:"",valor:"",descricao:"",data:"2026-05-16"});setShowFm(false);};
+  const addDoa=()=>{if(!form.nome||!form.valor)return;const nd=[...doas,{...form,id:Date.now(),valor:parseFloat(form.valor)}];setDoas(nd);save(null,null,nd);setForm({nome:"",valor:"",descricao:"",data:hojeISO()});setShowFm(false);};
 
   const stats=m=>{let esp=0,ind=0,fam=0,neg=0;members.forEach(mb=>{esp+=mb.taxa;const s=gp(mb.id,m);if(s==="I")ind+=mb.taxa;else if(s==="F")fam+=mb.taxa;else if(s==="N")neg+=mb.taxa;});return{esp,ind,fam,neg,arr:ind+fam+neg,ab:esp-(ind+fam+neg)};};
   const TM=members.reduce((s,m)=>s+m.taxa,0);
@@ -641,11 +701,11 @@ function App(){
     const wb=XLSX.utils.book_new();
     const h1=["#","DIJINA","NOME","TAXA","TELEFONE",...MF,"TOTAL PAGO","ESPERADO","SALDO"];
     const r1=members.map(mb=>{const ms=MF.map((_,i)=>{const s=gp(mb.id,i+1);return s?SLBL[s]:"";});const tp=MC.reduce((s,_,i)=>s+(gp(mb.id,i+1)?mb.taxa:0),0);return[mb.id,mb.dijina,mb.nome,mb.taxa,mb.telefone||"",...ms,tp,mb.taxa*12,tp-mb.taxa*12];});
-    XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([h1,...r1]),"Mensalidades 2026");
+    XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([h1,...r1]),`Mensalidades ${ano}`);
     const h2=["MÊS","ESPERADO","INDIVIDUAL","FAMÍLIA","NEGOCIADO","ARRECADADO","EM ABERTO","ADIMPLÊNCIA"];
     const r2=MF.map((mf,i)=>{const s=stats(i+1);return[mf,s.esp,s.ind,s.fam,s.neg,s.arr,s.ab,`${s.esp>0?Math.round((s.arr/s.esp)*100):0}%`];});
     XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([h2,...r2]),"Resumo Mensal");
-    XLSX.writeFile(wb,"Bakiso_Mensalidades_2026.xlsx");
+    XLSX.writeFile(wb,`Bakiso_Mensalidades_${ano}.xlsx`);
   };
   const exportDoacoes=()=>{
     if(doas.length===0)return;
@@ -658,13 +718,13 @@ function App(){
     const rPorEvento=[["EVENTO","TOTAL ARRECADADO",""]];
     Object.values(grupos).sort((a,b)=>b.total-a.total).forEach(g=>{rPorEvento.push([g.label,g.total,""]);g.itens.sort((a,b)=>a.data>b.data?1:-1).forEach(d=>rPorEvento.push(["  "+d.nome,"R$"+d.valor,d.data]));rPorEvento.push(["","",""]);});
     XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(rPorEvento),"Por Evento");
-    XLSX.writeFile(wb,"Bakiso_Doacoes_2026.xlsx");
+    XLSX.writeFile(wb,`Bakiso_Doacoes_${ano}.xlsx`);
   };
   const exportMembros=()=>{
     const wb=XLSX.utils.book_new();
     const rows=[["#","DIJINA","NOME","TAXA","TELEFONE"],...members.map(mb=>[mb.id,mb.dijina,mb.nome,mb.taxa,mb.telefone||""])];
     XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(rows),"Membros");
-    XLSX.writeFile(wb,"Bakiso_Membros_2026.xlsx");
+    XLSX.writeFile(wb,`Bakiso_Membros_${ano}.xlsx`);
   };
   const exportContatos=()=>{
     const lista=members.filter(mb=>mb.telefone);
@@ -672,7 +732,7 @@ function App(){
     const wb=XLSX.utils.book_new();
     const rows=[["DIJINA","NOME","TELEFONE"],...lista.map(mb=>[mb.dijina,mb.nome,mb.telefone])];
     XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(rows),"Contatos");
-    XLSX.writeFile(wb,"Bakiso_Contatos_2026.xlsx");
+    XLSX.writeFile(wb,`Bakiso_Contatos_${ano}.xlsx`);
   };
 
   const SI={conectando:{cor:"rgba(255,220,120,.7)",txt:"● Conectando…"},online:{cor:"rgba(160,255,160,.8)",txt:"● Sincronizado"},salvando:{cor:"rgba(255,220,120,.9)",txt:"● Salvando…"},offline:{cor:"rgba(255,140,140,.8)",txt:"● Offline"},erro:{cor:"rgba(255,100,100,.9)",txt:"● Erro"}};
@@ -692,7 +752,7 @@ function App(){
           <LogoIcon/>
           <div style={{flex:1,minWidth:180}}>
             <div style={{fontFamily:"'Cinzel',serif",fontSize:15,fontWeight:700,letterSpacing:2,color:C.branco,textTransform:"uppercase",lineHeight:1.3}}>Bakiso N'gunzo ria N'Zaze</div>
-            <div style={{fontSize:11,color:"rgba(255,220,170,.8)",letterSpacing:1,marginTop:3}}>Nação Angola · Família Mazambe · 2026</div>
+            <div style={{fontSize:11,color:"rgba(255,220,170,.8)",letterSpacing:1,marginTop:3}}>Nação Angola · Família Mazambe · {ano}</div>
           </div>
           <div style={{fontSize:11,color:si.cor,whiteSpace:"nowrap"}}>{si.txt}</div>
           <div style={{position:"relative"}}>
@@ -712,8 +772,12 @@ function App(){
       </div>
 
       <div style={{background:C.bgAlt,borderBottom:`1px solid ${C.brd}`,padding:"10px 20px",overflowX:"auto"}}>
-        <div style={{display:"flex",gap:5,minWidth:"max-content"}}>
-          {MC.map((m,i)=>{const s=stats(i+1),act=month===i+1,fut=i+1>MES_ATUAL;return(
+        <div style={{display:"flex",gap:5,minWidth:"max-content",alignItems:"stretch"}}>
+          {ANOS.map(a=>{const act=a===ano;return(
+            <button key={a} onClick={()=>trocarAno(a)} style={{background:act?C.siena:"transparent",border:`1px solid ${act?C.siena:C.brd2}`,color:act?C.branco:C.inkMid,borderRadius:6,padding:"6px 10px",cursor:"pointer",fontSize:12,fontWeight:act?"bold":"normal",fontFamily:"'Cinzel',serif"}}>{a}</button>);
+          })}
+          <div style={{width:1,background:C.brd2,margin:"0 6px"}}/>
+          {MC.map((m,i)=>{const s=stats(i+1),act=month===i+1,fut=i+1>mesLim;return(
             <button key={m} onClick={()=>setMonth(i+1)} style={{background:act?`linear-gradient(135deg,${C.terra},${C.siena})`:C.surf,border:`1px solid ${act?C.terra:C.brd}`,color:act?C.branco:C.inkMid,borderRadius:6,padding:"6px 10px",cursor:"pointer",fontSize:12,minWidth:44,textAlign:"center",boxShadow:act?`0 2px 10px ${C.terra}55`:"none",opacity:fut?.7:1,transition:"all .15s"}}>
               <div style={{fontWeight:act?"bold":"normal"}}>{m}</div>
               <div style={{fontSize:9,marginTop:2,color:act?"rgba(255,230,180,.9)":s.arr>0?C.terra:C.inkFade}}>{s.arr>0?(s.arr/1000).toFixed(1)+"k":fut?"prev.":"—"}</div>
@@ -734,8 +798,8 @@ function App(){
           <div>
             <div style={{display:"flex",alignItems:"baseline",gap:10,marginBottom:18}}>
               <span style={{fontFamily:"'Cinzel',serif",fontSize:22,color:C.siena}}>{MF[month-1]}</span>
-              <span style={{color:C.inkFade,fontSize:14}}>2026</span>
-              {month>MES_ATUAL&&<span style={{fontSize:11,background:C.ocre+"22",color:C.ocre,border:`1px solid ${C.ocre}66`,borderRadius:4,padding:"2px 10px"}}>Previsão</span>}
+              <span style={{color:C.inkFade,fontSize:14}}>{ano}</span>
+              {month>mesLim&&<span style={{fontSize:11,background:C.ocre+"22",color:C.ocre,border:`1px solid ${C.ocre}66`,borderRadius:4,padding:"2px 10px"}}>Previsão</span>}
             </div>
             <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(148px,1fr))",gap:10,marginBottom:18}}>
               {[{l:"Receita esperada",v:fmt(st.esp),c:C.inkMid},{l:"Arrecadado",v:fmt(st.arr),c:C.ok},{l:"Em aberto",v:fmt(st.ab),c:st.ab>0?C.terra:C.ok},{l:"Adimplência",v:`${pct}%`,c:pct>=80?C.ok:pct>=50?C.ocre:C.terra},{l:"Individual",v:fmt(st.ind),c:C.stIFg},{l:"Família",v:fmt(st.fam),c:C.stFFg},{l:"Negociado",v:fmt(st.neg),c:C.stNFg},{l:"Membros",v:members.length,c:C.inkMid}].map(c=>(
@@ -759,7 +823,7 @@ function App(){
               </div>
             </div>
             <div style={{...CARD,padding:"16px 20px",marginBottom:14}}>
-              <div style={{fontFamily:"'Cinzel',serif",fontSize:11,color:C.inkFade,letterSpacing:1.5,textTransform:"uppercase",marginBottom:12}}>Arrecadação Anual — 2026</div>
+              <div style={{fontFamily:"'Cinzel',serif",fontSize:11,color:C.inkFade,letterSpacing:1.5,textTransform:"uppercase",marginBottom:12}}>Arrecadação Anual — {ano}</div>
               <BarChart data={chartData} activeMonth={month}/>
               <div style={{display:"flex",gap:18,fontSize:11,color:C.inkFade,marginTop:8}}>
                 <span><span style={{display:"inline-block",width:10,height:10,background:C.terra,borderRadius:2,marginRight:4}}></span>Arrecadado</span>
@@ -827,7 +891,7 @@ function App(){
         {tab==="emdia"&&(()=>{
           const lista=members.filter(mb=>gp(mb.id,month)!==null);
           return(<div>
-            <div style={{fontFamily:"'Cinzel',serif",fontSize:13,color:C.siena,marginBottom:16,letterSpacing:1}}>ADIMPLENTES — {MF[month-1].toUpperCase()} 2026</div>
+            <div style={{fontFamily:"'Cinzel',serif",fontSize:13,color:C.siena,marginBottom:16,letterSpacing:1}}>ADIMPLENTES — {MF[month-1].toUpperCase()} {ano}</div>
             {lista.length===0
               ?<div style={{...CARD,padding:36,textAlign:"center",color:C.inkFade}}>Nenhum pagamento registrado para {MF[month-1]}.</div>
               :<div>
@@ -868,7 +932,7 @@ function App(){
                   <div style={{fontSize:11,color:C.inkFade,marginBottom:16}}>{cobrancaMassa.idx+1} de {cobrancaMassa.lista.length}</div>
                   {(()=>{
                     const mb=cobrancaMassa.lista[cobrancaMassa.idx];
-                    const mesesAb=MF.filter((_,i)=>pays[mb.id]?.[i+1]===undefined||pays[mb.id]?.[i+1]===null);
+                    const mesesAb=MF.filter((_,i)=>i+1<=mesLim&&(pays[mb.id]?.[i+1]===undefined||pays[mb.id]?.[i+1]===null));
                     const tel=fmtWA(mb.telefone||"");
                     const msg=msgCobranca(mb.dijina,mesesAb);
                     const url=`https://wa.me/${tel}?text=${encodeURIComponent(msg)}`;
@@ -957,7 +1021,7 @@ function App(){
                 </div>
               </div>
             )}
-            <div style={{fontFamily:"'Cinzel',serif",fontSize:13,color:C.siena,marginBottom:16,letterSpacing:1}}>PENDÊNCIAS — {MF[month-1].toUpperCase()} 2026</div>
+            <div style={{fontFamily:"'Cinzel',serif",fontSize:13,color:C.siena,marginBottom:16,letterSpacing:1}}>PENDÊNCIAS — {MF[month-1].toUpperCase()} {ano}</div>
             <div style={{...CARD,padding:"15px 20px",marginBottom:14,display:"flex",gap:32,flexWrap:"wrap",borderLeft:`4px solid ${C.terra}`}}>
               <div><div style={{fontSize:10,color:C.inkFade,textTransform:"uppercase",letterSpacing:1}}>Em aberto</div><div style={{fontSize:26,color:C.terra,fontFamily:"'Cinzel',serif"}}>{lista.length}</div></div>
               <div><div style={{fontSize:10,color:C.inkFade,textTransform:"uppercase",letterSpacing:1}}>Valor pendente</div><div style={{fontSize:26,color:C.terra,fontFamily:"'Cinzel',serif"}}>{fmt(lista.reduce((s,mb)=>s+mb.taxa,0))}</div></div>
@@ -1063,7 +1127,7 @@ function App(){
       <div style={{marginTop:32}}>
         <Stripe/>
         <div style={{textAlign:"center",padding:"14px 20px",fontSize:11,color:C.inkFade,fontFamily:"'Cinzel',serif",letterSpacing:2,background:C.bgAlt}}>
-          BAKISO N'GUNZO RIA N'ZAZE · NAÇÃO ANGOLA · FAMÍLIA MAZAMBE · 2026
+          BAKISO N'GUNZO RIA N'ZAZE · NAÇÃO ANGOLA · FAMÍLIA MAZAMBE · {ano}
         </div>
       </div>
     </div>
