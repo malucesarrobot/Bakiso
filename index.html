@@ -703,7 +703,7 @@ function App(){
   const TM=members.reduce((s,m)=>s+m.taxa,0);
   const st=stats(month),pct=st.esp>0?Math.round((st.arr/st.esp)*100):0;
   const totD=doas.reduce((s,d)=>s+(+d.valor||0),0);
-  const chartData=MC.map((label,i)=>{const s=stats(i+1);return{label,arr:s.arr,prev:i+1>month?TM:0,ab:i+1<=month?s.ab:0};});
+  const chartData=MC.map((label,i)=>{const s=stats(i+1);return{label,arr:s.arr,prev:i+1>month?s.esp:0,ab:i+1<=month?s.ab:0};});
   const sorted=[...members].filter(mb=>!filter||mb.dijina.toLowerCase().includes(filter.toLowerCase())||mb.nome.toLowerCase().includes(filter.toLowerCase())).sort((a,b)=>sort==="nome"?a.nome.localeCompare(b.nome,"pt"):sort==="taxa"?b.taxa-a.taxa:sort==="id"?a.id-b.id:(a.dijina.localeCompare(b.dijina,"pt")||a.nome.localeCompare(b.nome,"pt")));
 
   const normDesc=s=>s?s.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,""):"";
@@ -844,7 +844,7 @@ function App(){
             <div style={{...CARD,padding:"15px 20px"}}>
               <div style={{fontFamily:"'Cinzel',serif",fontSize:11,color:C.inkFade,letterSpacing:1.5,textTransform:"uppercase",marginBottom:14}}>Acumulado Anual</div>
               <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:12}}>
-                {(()=>{let ar=0,es=0;for(let m=1;m<=month;m++){const s=stats(m);ar+=s.arr;es+=s.esp;}return[{l:"Real arrecadado",v:fmt(ar),c:C.ok},{l:"Esperado no período",v:fmt(es),c:C.inkMid},{l:"Projeção anual",v:fmt(TM*12),c:C.siena}].map(c=>(
+                {(()=>{let ar=0,es=0;for(let m=1;m<=month;m++){const s=stats(m);ar+=s.arr;es+=s.esp;}return[{l:"Real arrecadado",v:fmt(ar),c:C.ok},{l:"Esperado no período",v:fmt(es),c:C.inkMid},{l:"Projeção anual",v:fmt(MC.reduce((t,_,i)=>t+stats(i+1).esp,0)),c:C.siena}].map(c=>(
                   <div key={c.l} style={{textAlign:"center",padding:"12px",background:C.surf2,borderRadius:8}}>
                     <div style={{fontSize:10,color:C.inkFade,marginBottom:5,textTransform:"uppercase",letterSpacing:.5}}>{c.l}</div>
                     <div style={{fontSize:17,color:c.c,fontWeight:"bold",fontFamily:"'Cinzel',serif"}}>{c.v}</div>
