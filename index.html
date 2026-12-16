@@ -134,6 +134,7 @@ const ANOS=[];for(let a=ANO_INICIAL;a<=Math.max(ANO_ATUAL+1,ANO_INICIAL);a++)ANO
 const hojeISO=()=>new Date().toISOString().slice(0,10);
 // Membro conta como pagante a partir do mês em "desde" (AAAA-MM). Sem "desde", conta o ano todo.
 const ativoEm=(mb,ano,m)=>!mb.desde||`${ano}-${String(m).padStart(2,"0")}`>=mb.desde;
+const ehAntecipado=(ano,m,data)=>!!data&&data.slice(0,7)<`${ano}-${String(m).padStart(2,"0")}`;
 const mesesAtivos=(mb,ano)=>MC.filter((_,i)=>ativoEm(mb,ano,i+1)).length;
 
 // ─── CALENDÁRIO DE EVENTOS (2026 e 2027) ───────────────────────────────────────────────
@@ -452,6 +453,7 @@ function BarChart({data,activeMonth}){
 }
 
 function ModalPagamentos({mb,pays,payDates,toggle,onClose,mesAtual,ano,viewOnly=false}){
+  const [dataPg,setDataPg]=useState(hojeISO());
   const gp=m=>pays[mb.id]?.[m]??null;
   const gd=m=>payDates?.[mb.id]?.[m]??null;
   const mpg=MC.filter((_,i)=>gp(i+1)!==null).length;
@@ -488,14 +490,19 @@ function ModalPagamentos({mb,pays,payDates,toggle,onClose,mesAtual,ano,viewOnly=
           {!viewOnly&&<div style={{fontSize:11,color:C.inkFade,textAlign:"center",marginBottom:10}}>
             Toque no mês para alternar · Em aberto → Individual → Família → Negociado
           </div>}
+          {!viewOnly&&<div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:8,fontSize:12,color:C.inkMid,marginBottom:10}}>
+            <span>Data em que o dinheiro entrou:</span>
+            <input type="date" value={dataPg} onChange={e=>setDataPg(e.target.value||hojeISO())} style={{border:`1px solid ${C.brd2}`,borderRadius:5,padding:"3px 6px",fontSize:12,background:C.surf,color:C.ink}}/>
+          </div>}
           <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:7}}>
             {MC.map((m,i)=>{const st=gp(i+1),fut=i+1>mesAtual,antes=!ativoEm(mb,ano,i+1);return(
-              <button key={m} onClick={()=>toggle(mb.id,i+1)} style={{background:stBg(st),border:`1px solid ${stBd(st)}`,borderRadius:7,padding:"9px 4px",cursor:"pointer",textAlign:"center",opacity:fut?.75:1,transition:"all .12s"}}>
+              <button key={m} onClick={()=>toggle(mb.id,i+1,dataPg)} style={{background:stBg(st),border:`1px solid ${stBd(st)}`,borderRadius:7,padding:"9px 4px",cursor:"pointer",textAlign:"center",opacity:fut?.75:1,transition:"all .12s"}}>
                 <div style={{fontSize:12,color:C.ink,fontWeight:"bold",marginBottom:2}}>{m}</div>
                 <div style={{fontSize:9,color:stFg(st)}}>{st?SLBL[st]:"—"}</div>
                 {st&&<div style={{fontSize:8,color:stFg(st),opacity:.85,marginTop:1}}>{mb.taxa===0?"Isento":`R$${mb.taxa}`}</div>}
                 {st&&gd(i+1)&&(()=>{const[,mm,dd]=gd(i+1).split("-");return<div style={{fontSize:8,color:stFg(st),opacity:.6,marginTop:1}}>📅{dd}/{mm}</div>;})()}
                 {antes&&!st&&<div style={{fontSize:8,color:C.inkFade,marginTop:1}}>antes da entrada</div>}
+                {st&&ehAntecipado(ano,i+1,gd(i+1))&&<div style={{fontSize:8,color:C.ok,fontWeight:"bold",marginTop:1}}>antecipado</div>}
                 {fut&&!st&&!antes&&<div style={{fontSize:8,color:C.inkFade,marginTop:1}}>futuro</div>}
               </button>);
             })}
@@ -619,6 +626,7 @@ function App(){
   const [pays,setPays]=useState({});
   const [doas,setDoas]=useState([]);
   const [payDates,setPayDates]=useState({});
+  const [prox,setProx]=useState({pays:{},payDates:{},members:{}});
   const [syncSt,setSyncSt]=useState("conectando");
   const [modalPag,setModalPag]=useState(null);
   const [modalMbr,setModalMbr]=useState(null);
@@ -664,6 +672,13 @@ function App(){
     c.on("value",s=>{if(loaded.current)setSyncSt(s.val()?"online":"offline");});
     return()=>c.off();
   },[]);
+  // Só leitura: pagamentos do ano seguinte feitos antecipadamente neste ano entram no caixa deste ano.
+  useEffect(()=>{
+    setProx({pays:{},payDates:{},members:{}});
+    const r=db.ref(`bakiso-${ano+1}`);
+    r.on("value",snap=>{const d=snap.val()||{};setProx({pays:d.pays||{},payDates:d.payDates||{},members:d.members||{}});});
+    return()=>r.off();
+  },[ano]);
 
   const save=(nm,np,nd,npd)=>{
     if(fromFB.current||!loaded.current)return;
@@ -681,7 +696,7 @@ function App(){
   };
 
   const gp=(id,m)=>pays[id]?.[m]??null;
-  const tog=(id,m)=>{
+  const tog=(id,m,data)=>{
     const cur=pays[id]?.[m]??null;
     const nxt=CICLO[(CICLO.indexOf(cur)+1)%4];
     const np={...pays,[id]:{...(pays[id]||{}),[m]:nxt}};
@@ -689,7 +704,7 @@ function App(){
     const hoje=new Date().toISOString().slice(0,10);
     const npd={...payDates};
     if(nxt!==null){
-      npd[id]={...(npd[id]||{}),[m]:hoje};
+      npd[id]={...(npd[id]||{}),[m]:data||hoje};
     } else {
       if(npd[id]){const c={...npd[id]};delete c[m];npd[id]=c;}
     }
@@ -699,9 +714,21 @@ function App(){
   const deleteMembro=()=>{const id=modalMbr.id,nm=members.filter(m=>m.id!==id),np={...pays};delete np[id];setMembers(nm);setPays(np);save(nm,np,null);setModalMbr(null);};
   const addDoa=()=>{if(!form.nome||!form.valor)return;const nd=[...doas,{...form,id:Date.now(),valor:parseFloat(form.valor)}];setDoas(nd);save(null,null,nd);setForm({nome:"",valor:"",descricao:"",data:hojeISO()});setShowFm(false);};
 
-  const stats=m=>{let esp=0,ind=0,fam=0,neg=0;members.forEach(mb=>{if(ativoEm(mb,ano,m))esp+=mb.taxa;const s=gp(mb.id,m);if(s==="I")ind+=mb.taxa;else if(s==="F")fam+=mb.taxa;else if(s==="N")neg+=mb.taxa;});return{esp,ind,fam,neg,arr:ind+fam+neg,ab:esp-(ind+fam+neg)};};
+  // Caixa: cada pagamento conta no mês em que o dinheiro entrou. Só o antecipado (data anterior ao mês de referência) muda de mês;
+  // pagamento em dia ou atrasado continua no próprio mês de referência.
+  const caixa=(()=>{
+    const cx=Array.from({length:13},()=>({ind:0,fam:0,neg:0,ant:0}));
+    const soma=(c,st,v)=>{if(st==="I")c.ind+=v;else if(st==="F")c.fam+=v;else if(st==="N")c.neg+=v;};
+    members.forEach(mb=>{for(let m=1;m<=12;m++){const st=pays[mb.id]?.[m];if(!st)continue;const d=payDates?.[mb.id]?.[m];
+      if(ehAntecipado(ano,m,d)){if(+d.slice(0,4)!==ano)continue;const dm=+d.slice(5,7);soma(cx[dm],st,mb.taxa);cx[dm].ant+=mb.taxa;}
+      else soma(cx[m],st,mb.taxa);}});
+    Object.values(prox.members||{}).forEach(mb=>{for(let m=1;m<=12;m++){const st=prox.pays?.[mb.id]?.[m];const d=prox.payDates?.[mb.id]?.[m];
+      if(!st||!d||+d.slice(0,4)!==ano)continue;const dm=+d.slice(5,7);soma(cx[dm],st,mb.taxa);cx[dm].ant+=mb.taxa;}});
+    return cx;
+  })();
+  const stats=m=>{let esp=0,pago=0;members.forEach(mb=>{if(ativoEm(mb,ano,m))esp+=mb.taxa;if(gp(mb.id,m))pago+=mb.taxa;});const c=caixa[m];const arr=c.ind+c.fam+c.neg;return{esp,ind:c.ind,fam:c.fam,neg:c.neg,ant:c.ant,arr,pago,ab:Math.max(esp-pago,0)};};
   const TM=members.reduce((s,m)=>s+m.taxa,0);
-  const st=stats(month),pct=st.esp>0?Math.round((st.arr/st.esp)*100):0;
+  const st=stats(month),pct=st.esp>0?Math.round((st.pago/st.esp)*100):0;
   const totD=doas.reduce((s,d)=>s+(+d.valor||0),0);
   const chartData=MC.map((label,i)=>{const s=stats(i+1);return{label,arr:s.arr,prev:i+1>month?s.esp:0,ab:i+1<=month?s.ab:0};});
   const sorted=[...members].filter(mb=>!filter||mb.dijina.toLowerCase().includes(filter.toLowerCase())||mb.nome.toLowerCase().includes(filter.toLowerCase())).sort((a,b)=>sort==="nome"?a.nome.localeCompare(b.nome,"pt"):sort==="taxa"?b.taxa-a.taxa:sort==="id"?a.id-b.id:(a.dijina.localeCompare(b.dijina,"pt")||a.nome.localeCompare(b.nome,"pt")));
@@ -712,8 +739,8 @@ function App(){
     const h1=["#","DIJINA","NOME","TAXA","TELEFONE",...MF,"TOTAL PAGO","ESPERADO","SALDO"];
     const r1=members.map(mb=>{const ms=MF.map((_,i)=>{const s=gp(mb.id,i+1);return s?SLBL[s]:"";});const tp=MC.reduce((s,_,i)=>s+(gp(mb.id,i+1)?mb.taxa:0),0);const ep=mb.taxa*mesesAtivos(mb,ano);return[mb.id,mb.dijina,mb.nome,mb.taxa,mb.telefone||"",...ms,tp,ep,tp-ep];});
     XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([h1,...r1]),`Mensalidades ${ano}`);
-    const h2=["MÊS","ESPERADO","INDIVIDUAL","FAMÍLIA","NEGOCIADO","ARRECADADO","EM ABERTO","ADIMPLÊNCIA"];
-    const r2=MF.map((mf,i)=>{const s=stats(i+1);return[mf,s.esp,s.ind,s.fam,s.neg,s.arr,s.ab,`${s.esp>0?Math.round((s.arr/s.esp)*100):0}%`];});
+    const h2=["MÊS","ESPERADO","INDIVIDUAL","FAMÍLIA","NEGOCIADO","ARRECADADO NO MÊS","DOS QUAIS ANTECIPADOS","EM ABERTO","ADIMPLÊNCIA"];
+    const r2=MF.map((mf,i)=>{const s=stats(i+1);return[mf,s.esp,s.ind,s.fam,s.neg,s.arr,s.ant,s.ab,`${s.esp>0?Math.round((s.pago/s.esp)*100):0}%`];});
     XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([h2,...r2]),"Resumo Mensal");
     XLSX.writeFile(wb,`Bakiso_Mensalidades_${ano}.xlsx`);
   };
@@ -812,7 +839,7 @@ function App(){
               {month>mesLim&&<span style={{fontSize:11,background:C.ocre+"22",color:C.ocre,border:`1px solid ${C.ocre}66`,borderRadius:4,padding:"2px 10px"}}>Previsão</span>}
             </div>
             <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(148px,1fr))",gap:10,marginBottom:18}}>
-              {[{l:"Receita esperada",v:fmt(st.esp),c:C.inkMid},{l:"Arrecadado",v:fmt(st.arr),c:C.ok},{l:"Em aberto",v:fmt(st.ab),c:st.ab>0?C.terra:C.ok},{l:"Adimplência",v:`${pct}%`,c:pct>=80?C.ok:pct>=50?C.ocre:C.terra},{l:"Individual",v:fmt(st.ind),c:C.stIFg},{l:"Família",v:fmt(st.fam),c:C.stFFg},{l:"Negociado",v:fmt(st.neg),c:C.stNFg},{l:"Membros",v:members.length,c:C.inkMid}].map(c=>(
+              {[{l:"Receita esperada",v:fmt(st.esp),c:C.inkMid},{l:"Arrecadado no mês",v:fmt(st.arr),c:C.ok},{l:"Antecipado recebido",v:fmt(st.ant),c:C.ok},{l:"Em aberto",v:fmt(st.ab),c:st.ab>0?C.terra:C.ok},{l:"Adimplência",v:`${pct}%`,c:pct>=80?C.ok:pct>=50?C.ocre:C.terra},{l:"Individual",v:fmt(st.ind),c:C.stIFg},{l:"Família",v:fmt(st.fam),c:C.stFFg},{l:"Negociado",v:fmt(st.neg),c:C.stNFg},{l:"Membros",v:members.length,c:C.inkMid}].map(c=>(
                 <div key={c.l} style={{...CARD,padding:"13px 16px",textAlign:"center"}}>
                   <div style={{fontSize:10,color:C.inkFade,letterSpacing:1,textTransform:"uppercase",marginBottom:5}}>{c.l}</div>
                   <div style={{fontSize:19,fontWeight:"bold",color:c.c,fontFamily:"'Cinzel',serif"}}>{c.v}</div>
@@ -828,7 +855,7 @@ function App(){
                 <div style={{height:"100%",borderRadius:5,transition:"width .5s",width:`${Math.min(pct,100)}%`,background:`linear-gradient(90deg,${C.verm},${C.siena},${C.terra},${C.ocre},${C.dour})`}}/>
               </div>
               <div style={{display:"flex",justifyContent:"space-between",marginTop:7,fontSize:11,color:C.inkFade}}>
-                <span><strong style={{color:C.ok}}>{fmt(st.arr)}</strong> · {members.filter(mb=>gp(mb.id,month)!==null).length} em dia</span>
+                <span><strong style={{color:C.ok}}>{fmt(st.pago)}</strong> · {members.filter(mb=>gp(mb.id,month)!==null).length} em dia</span>
                 <span><strong style={{color:C.terra}}>{fmt(st.ab)}</strong> · {members.filter(mb=>gp(mb.id,month)===null&&ativoEm(mb,ano,month)).length} em aberto</span>
               </div>
             </div>
@@ -885,7 +912,7 @@ function App(){
                         </td>
                         <td style={{padding:"9px 12px",color:C.ink,cursor:"pointer"}} onClick={()=>setModalPag(mb)}>{mb.nome}</td>
                         <td style={{padding:"9px 12px",color:C.inkFade,textAlign:"center"}}>{mb.taxa===0?"Isento":`R$${mb.taxa}`}</td>
-                        <td style={{padding:"9px 12px"}}>{!s&&!ativoEm(mb,ano,month)?<span style={{fontSize:11,color:C.inkFade}}>antes da entrada</span>:<Pill st={s} onClick={()=>tog(mb.id,month)}/>}</td>
+                        <td style={{padding:"9px 12px"}}>{!s&&!ativoEm(mb,ano,month)?<span style={{fontSize:11,color:C.inkFade}}>antes da entrada</span>:<Pill st={s} onClick={()=>tog(mb.id,month)}/>}{s&&ehAntecipado(ano,month,payDates?.[mb.id]?.[month])&&<span style={{fontSize:10,color:C.ok,fontWeight:"bold",marginLeft:6}}>antecipado</span>}</td>
                         <td style={{padding:"9px 8px",textAlign:"center"}}>
                           {!viewOnly&&<button onClick={()=>setModalMbr(mb)} title="Editar" style={{background:"transparent",border:"none",cursor:"pointer",fontSize:15,color:C.ocre,padding:"2px 6px"}}>✏</button>}
                         </td>
