@@ -452,8 +452,20 @@ function BarChart({data,activeMonth}){
   );
 }
 
-function ModalPagamentos({mb,pays,payDates,toggle,onClose,mesAtual,ano,viewOnly=false}){
+function ModalPagamentos({mb,pays,payDates,toggle,lancar,onClose,mesAtual,ano,viewOnly=false}){
   const [dataPg,setDataPg]=useState(hojeISO());
+  const [vTot,setVTot]=useState("");const [tipoTot,setTipoTot]=useState("I");
+  // Valor total recebido de uma vez: preenche os próximos meses sem pagamento, em ordem, a partir do primeiro em aberto.
+  const planoTot=(()=>{const v=parseFloat(String(vTot).replace(",","."));if(!(v>0)||!(mb.taxa>0))return null;
+    const n=Math.floor(v/mb.taxa+1e-9),resto=Math.round((v-n*mb.taxa)*100)/100;
+    const livres=MC.map((_,i)=>i+1).filter(m=>ativoEm(mb,ano,m)&&(pays[mb.id]?.[m]??null)===null);
+    const meses=livres.slice(0,n);return{n,resto,meses,sobra:n-meses.length};})();
+  const confirmarTot=()=>{const pl=planoTot;if(!pl||pl.n===0){alert(`Valor menor que uma mensalidade (${fmt(mb.taxa)}).`);return;}
+    let msg=`Lançar ${fmt(pl.meses.length*mb.taxa)} em ${pl.meses.map(m=>MC[m-1]).join(", ")} de ${ano}, com data ${dataPg.split("-").reverse().join("/")}?`;
+    if(pl.sobra>0)msg+=`\n\nSobram ${pl.sobra} mês(es) (${fmt(pl.sobra*mb.taxa)}) para ${ano+1}: depois abra ${ano+1}, toque nesta dijina e lance esse valor com a mesma data.`;
+    if(pl.resto>0)msg+=`\n\nSobra de ${fmt(pl.resto)} que não completa uma mensalidade e não será lançada.`;
+    if(pl.meses.length===0){alert(msg);return;}
+    if(!confirm(msg))return;lancar(mb.id,pl.meses,tipoTot,dataPg);setVTot("");};
   const gp=m=>pays[mb.id]?.[m]??null;
   const gd=m=>payDates?.[mb.id]?.[m]??null;
   const mpg=MC.filter((_,i)=>gp(i+1)!==null).length;
@@ -507,6 +519,20 @@ function ModalPagamentos({mb,pays,payDates,toggle,onClose,mesAtual,ano,viewOnly=
               </button>);
             })}
           </div>
+          {!viewOnly&&mb.taxa>0&&<div style={{marginTop:12,padding:"10px 12px",border:`1px dashed ${C.brd2}`,borderRadius:8,background:C.surf}}>
+            <div style={{fontSize:12,color:C.siena,fontWeight:"bold",marginBottom:6}}>Pagou vários meses de uma vez? Lance o valor total</div>
+            <div style={{display:"flex",gap:6,flexWrap:"wrap",alignItems:"center",fontSize:12}}>
+              <span>R$</span>
+              <input type="number" min="0" step="0.01" placeholder="Valor total" value={vTot} onChange={e=>setVTot(e.target.value)} style={{width:110,border:`1px solid ${C.brd2}`,borderRadius:5,padding:"4px 6px",fontSize:12}}/>
+              <select value={tipoTot} onChange={e=>setTipoTot(e.target.value)} style={{border:`1px solid ${C.brd2}`,borderRadius:5,padding:"4px 6px",fontSize:12}}>
+                <option value="I">Individual</option><option value="F">Família</option><option value="N">Negociado</option>
+              </select>
+              <button onClick={confirmarTot} style={{background:C.terra,color:C.branco,border:"none",borderRadius:5,padding:"5px 12px",cursor:"pointer",fontSize:12}}>Lançar</button>
+            </div>
+            {planoTot&&<div style={{fontSize:11,color:C.inkFade,marginTop:6}}>
+              {planoTot.n} mensalidade(s) de {fmt(mb.taxa)}{planoTot.meses.length>0?` → ${planoTot.meses.map(m=>MC[m-1]).join(", ")}`:""}{planoTot.sobra>0?` · ${planoTot.sobra} para ${ano+1}`:""}{planoTot.resto>0?` · sobra ${fmt(planoTot.resto)}`:""}. Data: a escolhida acima.
+            </div>}
+          </div>}
           <div style={{marginTop:12}}>
             <div style={{display:"flex",justifyContent:"space-between",fontSize:11,color:C.inkFade,marginBottom:4}}>
               <span>Progresso anual</span><span style={{color:C.terra,fontWeight:"bold"}}>{pct}%</span>
@@ -696,6 +722,12 @@ function App(){
   };
 
   const gp=(id,m)=>pays[id]?.[m]??null;
+  // Marca vários meses de uma vez (só preenche meses sem pagamento; nunca sobrescreve).
+  const lancar=(id,meses,status,data)=>{
+    const np={...pays,[id]:{...(pays[id]||{})}},npd={...payDates,[id]:{...(payDates[id]||{})}};
+    meses.forEach(m=>{if((np[id][m]??null)===null){np[id][m]=status;npd[id][m]=data||hojeISO();}});
+    setPays(np);setPayDates(npd);save(null,np,null,npd);
+  };
   const tog=(id,m,data)=>{
     const cur=pays[id]?.[m]??null;
     const nxt=CICLO[(CICLO.indexOf(cur)+1)%4];
@@ -780,7 +812,7 @@ function App(){
 
   return(
     <div style={{background:C.bg,minHeight:"100vh",color:C.ink}}>
-      {modalPag&&<ModalPagamentos mb={modalPag} pays={pays} payDates={payDates} toggle={viewOnly?()=>{}:tog} onClose={()=>setModalPag(null)} mesAtual={month} ano={ano} viewOnly={viewOnly}/>}
+      {modalPag&&<ModalPagamentos mb={modalPag} pays={pays} payDates={payDates} toggle={viewOnly?()=>{}:tog} lancar={viewOnly?()=>{}:lancar} onClose={()=>setModalPag(null)} mesAtual={month} ano={ano} viewOnly={viewOnly}/>}
       {modalMbr&&!viewOnly&&<ModalMembro membro={modalMbr==="novo"?null:modalMbr} onSave={saveMembro} onDelete={deleteMembro} onClose={()=>setModalMbr(null)}/>}
 
       <div style={{background:`linear-gradient(135deg,${C.siena},${C.verm} 60%,#5A1010)`,boxShadow:"0 4px 20px rgba(44,18,6,.25)"}}>
