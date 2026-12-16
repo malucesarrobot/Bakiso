@@ -428,7 +428,7 @@ function ModalPagamentos({mb,pays,payDates,toggle,lancar,proxs={},onClose,mesAtu
     if(!tel){alert("Adicione o telefone no cadastro (✏) para usar o WhatsApp.");return;}
     window.open(`https://wa.me/55${tel}?text=${encodeURIComponent(msg)}`,"_blank");
   };
-  // Aplica o mesmo status aos 12 meses de uma vez (uma única gravação)
+  // Preenche os meses em aberto (ou limpa, com confirmação) numa única gravação
   const setAll=status=>{if(carregando)return;setMeses(mb.id,status,dataPg);};
   return(
     <div onClick={onClose} style={{position:"fixed",inset:0,background:"rgba(44,18,6,.65)",backdropFilter:"blur(2px)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:1000,padding:12,overflowY:"auto"}}>
@@ -730,14 +730,20 @@ function App(){
     setPays(np);setPayDates(npd);save(null,np,null,npd);
   };
   // Todos os meses do membro com o mesmo status, numa única gravação (botões Individual/Família/Negociado/Limpar)
+  // Individual/Família/Negociado: preenche SÓ os meses em aberto (a partir da entrada); meses já pagos e suas datas ficam intactos.
+  // Limpar: pede confirmação listando os meses que serão apagados.
   const setMeses=(id,status,data)=>{
-    const dt=data||hojeISO();
-    const np={...pays,[id]:{...(pays[id]||{})}},npd={...payDates,[id]:{...(payDates[id]||{})}};
+    const dt=data||hojeISO(),mb=members.find(x=>x.id===id),atual=pays[id]||{};
+    const alvo=[];
     for(let m=1;m<=12;m++){
-      if((np[id][m]??null)===status)continue;
-      np[id][m]=status;
-      if(status===null)delete npd[id][m];else npd[id][m]=dt;
+      const cur=atual[m]??null;
+      if(status===null){if(cur!==null)alvo.push(m);}
+      else if(cur===null&&(!mb||ativoEm(mb,ano,m)))alvo.push(m);
     }
+    if(!alvo.length){alert(status===null?"Não há meses marcados para limpar.":"Não há meses em aberto para preencher. Meses já pagos não são alterados.");return;}
+    if(status===null&&!window.confirm(`Apagar os pagamentos de ${alvo.map(m=>MC[m-1]).join(", ")}/${ano}${mb?` de ${mb.dijina}`:""}?\nIsso tira esses valores da contabilidade.`))return;
+    const np={...pays,[id]:{...atual}},npd={...payDates,[id]:{...(payDates[id]||{})}};
+    for(const m of alvo){np[id][m]=status;if(status===null)delete npd[id][m];else npd[id][m]=dt;}
     setPays(np);setPayDates(npd);save(null,np,null,npd);
   };
   const saveMembro=dados=>{let nm;if(modalMbr==="novo"){const nid=members.length>0?Math.max(...members.map(m=>m.id))+1:1;nm=[...members,{...dados,id:nid}].sort((a,b)=>a.id-b.id);}else nm=members.map(m=>m.id===modalMbr.id?{...m,...dados}:m);setMembers(nm);save(nm,null,null);setModalMbr(null);};
