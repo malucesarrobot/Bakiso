@@ -208,7 +208,7 @@ const proxEventos=(max=5)=>{
     const[,m,d]=e.data.split("-");
     return`📅 *${d}/${m}*: ${e.desc}`;
   }).join("\n");
-  return`\n\n📆 *Próximos eventos da Roça:*\n${linhas}`;
+  return`\n\n📆 *${lista.length>1?"Próximos eventos":"Próximo evento"} da Roça:*\n${linhas}`;
 };
 
 const C={
@@ -229,127 +229,32 @@ const stBd=s=>s==="I"?C.stIBd:s==="F"?C.stFBd:s==="N"?C.stNBd:C.stABd;
 const pick=arr=>arr[Math.floor(Math.random()*arr.length)];
 
 // ─── MENSAGENS WHATSAPP ───────────────────────────────────────────────────────
-const msgCobranca=(dijina,meses)=>{
-  const m=`*${meses.join(", ")}*`;
-  const p=`*CNPJ: ${PIX_CNPJ}*`;
-  return pick([
-`Mukuiu, *${dijina}*! 🙏🏿
+// Textos curtos, sempre pela dijina e com cumprimentos em kimbundo (pedido da Malu, dez/2026).
+// estilo: "formal" ou "leve". Só o próximo evento da agenda vai no final.
+const listaMeses=ms=>ms.length<=1?ms.join(""):`${ms.slice(0,-1).join(", ")} e ${ms[ms.length-1]}`;
+const msgCobranca=(dijina,meses,valor,estilo="formal")=>{
+  const m=`*${listaMeses(meses)}*`,v=valor>0?` (${fmt(valor)})`:"";
+  if(estilo==="leve")return`Mukuiu, *${dijina}*! Tudo bem? 😊
 
-O *${NOME_CASA}* é nossa casa, nossa raiz, nossa comunidade de axé. Para que nossa roça siga de pé e continue honrando nossos Inkisses, dependemos da contribuição de cada filho e filha.
+Passando pra lembrar da mensalidade de ${m}${v}. Se estiver apertado, me fala que a gente combina, tá?
 
-Verificamos que os meses de ${m} estão em aberto. Podemos negociar a melhor forma de pagamento — é só nos chamar!
+PIX (CNPJ): ${PIX_CNPJ}
 
-💳 *PIX da Roça:*
-${p}
+N'tondele! 🙏🏿${proxEventos(1)}`;
+  return`Mukuiu, *${dijina}* 🙏🏿
 
-N'tondele e axé! 🌟${proxEventos()}`,
+Passando para lembrar, com carinho, que a mensalidade de ${m}${v} ainda está em aberto.
+Se precisar combinar outra forma de pagamento, é só falar comigo.
 
-`Aweto, *${dijina}*! ✨
+PIX da Roça (CNPJ): ${PIX_CNPJ}
 
-Nossa comunidade vive de união e cuidado mútuo. Cada mensalidade é um tijolo na construção do nosso ${NOME_CASA} — ela cobre nossas despesas básicas e garante que nossa casa continue firme e viva.
-
-Os meses de ${m} ainda estão pendentes. Se precisar organizar o pagamento, podemos conversar e negociar juntos.
-
-💳 *Pague via PIX:*
-${p}
-
-Kimbanda! 🙏🏿${proxEventos()}`,
-
-`Kiuá, *${dijina}*! 🌺
-
-Uma comunidade de axé se sustenta com a força de cada um dos seus. O *${NOME_CASA}* precisa das mensalidades para manter acesa a chama da nossa roça e honrar nossos compromissos.
-
-Os meses de ${m} aparecem em aberto no nosso controle. Podemos negociar juntos a melhor forma de regularizar.
-
-💳 *Chave PIX da Roça:*
-${p}
-
-N'tondele! 🌟${proxEventos()}`,
-
-`Aweto, *${dijina}*! 💛
-
-Uma roça forte precisa de filhos presentes. O *${NOME_CASA}* depende de cada contribuição para honrar seus compromissos e manter nossa família de axé unida.
-
-Notamos que ${m} ainda estão em aberto. Podemos combinar a melhor forma de pagamento — a negociação está sempre aberta!
-
-💳 *PIX:*
-${p}
-
-Mukuiu N'Zamby! 🙏🏿${proxEventos()}`,
-  ]);
+N'tondele!${proxEventos(1)}`;
 };
+const msgAgradecimento=(dijina,estilo="formal")=>estilo==="leve"
+?`Recebi, *${dijina}*! Muito obrigada 💛 Que N'Zaze te abençoe. N'tondele!${proxEventos(1)}`
+:`Mukuiu, *${dijina}*! Recebemos sua mensalidade, muito obrigada. É com a contribuição de cada um que nossa casa segue de pé. Que N'Zaze ilumine seus caminhos.
 
-const msgAgradecimento=(dijina)=>pick([
-`Mukuiu, *${dijina}*! ⚡
-
-O *${NOME_CASA}* agradece de coração sua contribuição! É através da união de cada um que nossa roça se mantém viva e forte.
-
-Que *N'Zaze*, Senhor dos Raios e Guardião da Justiça, ilumine cada passo da sua vida! Como o raio que parte o céu e purifica tudo que toca, que seus caminhos sejam abertos, suas conquistas justas e seu coração sempre cheio de luz.
-
-_"O raio não escolhe onde cai, mas ilumina tudo ao redor."_
-
-Mukuiu N'Zamby! 🌟${proxEventos()}`,
-
-`Kiuá, *${dijina}*! 🗡️
-
-Sua mensalidade é um ato de amor e pertencimento à nossa comunidade. O *${NOME_CASA}* é forte porque cada filho e filha se faz presente!
-
-Que *Nkosi*, Guerreiro dos Caminhos, proteja sua jornada e afaste tudo que não lhe serve! Que o ferro de Nkosi seja escudo na sua vida e que cada obstáculo seja vencido com coragem e determinação.
-
-_"Quem caminha com Nkosi, caminha sem medo."_
-
-Kimbanda! 🙏🏿${proxEventos()}`,
-
-`N'tondele, *${dijina}*! 💛🌊
-
-Muito obrigada pela sua contribuição ao *${NOME_CASA}*! Cada mensalidade fortalece nossa casa e mantém nossa comunidade viva.
-
-Que *Dandalunda*, Senhora das Águas Doces e do Amor, derrame sobre você suas bênçãos de abundância e paz! Que suas águas lavem os obstáculos do seu caminho e que o ouro de Dandalunda brilhe em sua vida com amor e prosperidade.
-
-_"Onde a água doce chega, a vida floresce."_
-
-Aweto! 🌺${proxEventos()}`,
-
-`Aweto, *${dijina}*! 🌿🏹
-
-O *${NOME_CASA}* agradece sua contribuição! Juntos somos mais fortes e nossa roça segue firme.
-
-Que *Gongobira*, Senhor das Matas e da Fartura, guie seus passos pela floresta da vida e te presenteie com abundância em tudo que buscar! Que suas flechas sempre acertem o alvo certo e que a fartura da mata te acompanhe.
-
-_"A mata guarda seus segredos para quem a respeita."_
-
-Kiuá Gongobira! 🙏🏿${proxEventos()}`,
-
-`Mukuiu, *${dijina}*! 🌪️✨
-
-Gratidão pela sua mensalidade ao *${NOME_CASA}*! É com essa energia coletiva que nossa comunidade floresce.
-
-Que *Matamba*, Senhora dos Ventos e das Tempestades, renove seus ciclos com força e leveza! Que os ventos de Matamba afastem o que é pesado e tragam em seu lugar novas oportunidades, alegria e recomeços.
-
-_"A tempestade que assusta também limpa o ar."_
-
-N'tondele! Kimbanda! 💨🌟${proxEventos()}`,
-
-`Kiuá, *${dijina}*! 🌍💫
-
-Sua contribuição mantém o *${NOME_CASA}* de pé. N'tondele por fazer parte dessa comunidade de coração!
-
-Que *Kavungu*, Senhor da Terra e da Transformação, transforme cada etapa da sua vida em crescimento! Que sua saúde seja plena, que a força de Kavungu proteja você e os seus, e que cada desafio se torne semente de nova vida.
-
-_"Da terra vimos, à terra voltamos, e da terra nos erguemos."_
-
-Mukuiu N'Zamby! 🙏🏿${proxEventos()}`,
-
-`Aweto, *${dijina}*! 🌈🐍
-
-O *${NOME_CASA}* agradece de coração! Cada mensalidade é fio que tece a rede da nossa comunidade.
-
-Que *Mutalambô*, Senhor do Arco-Íris e dos Ciclos, renove seus horizontes com novas cores! Como a serpente que troca de pele e renasce mais forte, que você também se renove em cada fase da vida, sempre crescendo.
-
-_"Onde o arco-íris toca a terra, a vida recomeça."_
-
-Kimbanda! N'tondele! 🙏🏿${proxEventos()}`,
-]);
+Mukuiu N'Zamby 🙏🏿${proxEventos(1)}`;
 
 // ─── LOGO — imagem real com fallback Dikenga ─────────────────────────────────
 const DikeingaFallback=()=>(
@@ -566,9 +471,11 @@ function ModalPagamentos({mb,pays,payDates,toggle,lancar,proxs={},onClose,mesAtu
             <div style={{fontSize:11,color:C.ok,fontFamily:"'Cinzel',serif",letterSpacing:1,marginBottom:8,textTransform:"uppercase"}}>📱 Enviar pelo WhatsApp</div>
             {!tel&&<div style={{fontSize:11,color:C.inkFade,background:"#FFF8E8",border:`1px solid ${C.ocre}66`,borderRadius:6,padding:"7px 10px",marginBottom:8}}>⚠ Adicione o telefone no cadastro (✏) para ativar o WhatsApp.</div>}
             <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
-              <button onClick={()=>{if(mesesAbertos.length===0){alert("Nenhum mês em aberto.");return;}abrirWA(msgCobranca(mb.dijina,mesesAbertos));}} style={{flex:1,background:mesesAbertos.length>0&&tel?C.terra+"22":"#EEE",border:`2px solid ${mesesAbertos.length>0&&tel?C.terra:C.brd}`,color:mesesAbertos.length>0&&tel?C.siena:C.inkFade,borderRadius:7,padding:"9px 12px",cursor:mesesAbertos.length>0&&tel?"pointer":"not-allowed",fontSize:12,fontWeight:"bold"}}>
-                🔔 Cobrar{mesesAbertos.length>0?` (${mesesAbertos.length})`:""}</button>
-              <button onClick={()=>abrirWA(msgAgradecimento(mb.dijina))} style={{flex:1,background:tel?C.ok+"22":"#EEE",border:`2px solid ${tel?C.ok:C.brd}`,color:tel?C.ok:C.inkFade,borderRadius:7,padding:"9px 12px",cursor:tel?"pointer":"not-allowed",fontSize:12,fontWeight:"bold"}}>🙏 Agradecer</button>
+              {[["formal","formal"],["leve","despojada"]].map(([es,rot])=>(
+                <button key={"c"+es} onClick={()=>{if(mesesAbertos.length===0){alert("Nenhum mês em aberto.");return;}abrirWA(msgCobranca(mb.dijina,mesesAbertos,mesesAbertos.length*mb.taxa,es));}} style={{flex:"1 1 45%",background:mesesAbertos.length>0&&tel?C.terra+"22":"#EEE",border:`2px solid ${mesesAbertos.length>0&&tel?C.terra:C.brd}`,color:mesesAbertos.length>0&&tel?C.siena:C.inkFade,borderRadius:7,padding:"9px 12px",cursor:mesesAbertos.length>0&&tel?"pointer":"not-allowed",fontSize:12,fontWeight:"bold"}}>
+                  🔔 Cobrar ({rot}){mesesAbertos.length>0?` · ${mesesAbertos.length}`:""}</button>))}
+              {[["formal","formal"],["leve","despojada"]].map(([es,rot])=>(
+                <button key={"a"+es} onClick={()=>abrirWA(msgAgradecimento(mb.dijina,es))} style={{flex:"1 1 45%",background:tel?C.ok+"22":"#EEE",border:`2px solid ${tel?C.ok:C.brd}`,color:tel?C.ok:C.inkFade,borderRadius:7,padding:"9px 12px",cursor:tel?"pointer":"not-allowed",fontSize:12,fontWeight:"bold"}}>🙏 Agradecer ({rot})</button>))}
             </div>
             {mesesAbertos.length>0&&<div style={{marginTop:8,fontSize:11,color:C.inkFade}}>Em aberto: <strong style={{color:C.terra}}>{mesesAbertos.join(", ")}</strong></div>}
             <PixBox/>
@@ -1041,8 +948,7 @@ function App(){
                     const mb=cobrancaMassa.lista[cobrancaMassa.idx];
                     const mesesAb=MF.filter((_,i)=>i+1<=mesLim&&ativoEm(mb,ano,i+1)&&(pays[mb.id]?.[i+1]===undefined||pays[mb.id]?.[i+1]===null));
                     const tel=fmtWA(mb.telefone||"");
-                    const msg=msgCobranca(mb.dijina,mesesAb);
-                    const url=`https://wa.me/${tel}?text=${encodeURIComponent(msg)}`;
+                    const urlDe=es=>`https://wa.me/${tel}?text=${encodeURIComponent(msgCobranca(mb.dijina,mesesAb,mesesAb.length*mb.taxa,es))}`;
                     const avancar=()=>{
                       if(cobrancaMassa.idx+1>=cobrancaMassa.lista.length){setCobrancaMassa(null);}
                       else{setCobrancaMassa(c=>({...c,idx:c.idx+1}));}
@@ -1055,9 +961,12 @@ function App(){
                         {mesesAb.length>0&&<div style={{fontSize:11,color:C.terra,marginTop:6}}>Em aberto: {mesesAb.join(", ")}</div>}
                       </div>
                       <div style={{display:"flex",gap:8,flexDirection:"column"}}>
-                        <a href={url} target="_blank" rel="noopener" style={{display:"block",textAlign:"center",background:C.ok+"22",border:`2px solid ${C.ok}`,color:C.ok,borderRadius:8,padding:"12px",fontFamily:"'Cinzel',serif",fontSize:13,fontWeight:"bold",textDecoration:"none"}}>
-                          📱 Abrir WhatsApp
-                        </a>
+                        <div style={{display:"flex",gap:8}}>
+                          {[["formal","Formal"],["leve","Despojada"]].map(([es,rot])=>(
+                          <a key={es} href={urlDe(es)} target="_blank" rel="noopener" style={{flex:1,display:"block",textAlign:"center",background:C.ok+"22",border:`2px solid ${C.ok}`,color:C.ok,borderRadius:8,padding:"12px",fontFamily:"'Cinzel',serif",fontSize:13,fontWeight:"bold",textDecoration:"none"}}>
+                            📱 {rot}
+                          </a>))}
+                        </div>
                         <div style={{display:"flex",gap:8}}>
                           <button onClick={avancar} style={{flex:1,background:C.terra+"22",border:`2px solid ${C.terra}`,color:C.siena,borderRadius:7,padding:"10px",cursor:"pointer",fontFamily:"'Cinzel',serif",fontSize:12,fontWeight:"bold"}}>
                             {cobrancaMassa.idx+1>=cobrancaMassa.lista.length?"✓ Concluir":"Próximo →"}
