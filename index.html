@@ -250,11 +250,41 @@ PIX da Roça (CNPJ): ${PIX_CNPJ}
 
 N'tondele!${proxEventos(1)}`;
 };
-const msgAgradecimento=(dijina,estilo="formal")=>estilo==="leve"
-?`Recebi, *${dijina}*! Muito obrigada 💛 Que N'Zaze te abençoe. N'tondele!${proxEventos(1)}`
-:`Mukuiu, *${dijina}*! Recebemos sua mensalidade, muito obrigada. É com a contribuição de cada um que nossa casa segue de pé. Que N'Zaze ilumine seus caminhos.
+// Agradecimento: "especial" para quem está em dia (nenhum mês vencido em aberto) e
+// "simples" para os demais (pedido da Malu, dez/2026). Em dezembro e janeiro o especial fala do fim de ano.
+const msgAgradecimento=(dijina,estilo="formal",especial=false,agora=new Date())=>{
+  const ev=proxEventos(1),mes=agora.getMonth()+1,anoRef=mes===1?agora.getFullYear()-1:agora.getFullYear();
+  const fimDeAno=mes===12||mes===1;
+  if(especial&&fimDeAno){
+    const abre=mes===12?`Chegando ao fim de ${anoRef}`:`Com ${anoRef} encerrado`;
+    if(estilo==="leve")return`Mukuiu, *${dijina}*! 💛
 
-Mukuiu N'Zamby 🙏🏿${proxEventos(1)}`;
+Fechando o ano com o coração cheio: você manteve tudo em dia em ${anoRef}, e isso sustenta a nossa roça. Muito obrigada de verdade!
+
+Que N'Zaze te abençoe e que ${anoRef+1} seja lindo. N'tondele! 🙏🏿${ev}`;
+    return`Mukuiu, *${dijina}* 🙏🏿
+
+${abre}, quero agradecer de coração pelo seu compromisso com a nossa casa. Suas mensalidades estão em dia, e isso faz toda a diferença para o Bakiso N'gunzo ria N'Zaze.
+
+Que N'Zaze te abençoe e que ${anoRef+1} venha com saúde e caminhos abertos.
+
+Mukuiu N'Zamby. N'tondele!${ev}`;
+  }
+  if(especial){
+    if(estilo==="leve")return`Recebi, *${dijina}*! Obrigada 💛 Tudo em dia por aqui, e isso sustenta a nossa roça. Que N'Zaze te abençoe. N'tondele! 🙏🏿${ev}`;
+    return`Mukuiu, *${dijina}* 🙏🏿
+
+Recebi seu pagamento, muito obrigada. Suas mensalidades estão em dia, e isso faz toda a diferença para o Bakiso N'gunzo ria N'Zaze.
+
+Que N'Zaze te abençoe. Mukuiu N'Zamby. N'tondele!${ev}`;
+  }
+  if(estilo==="leve")return`Recebi, *${dijina}*! Obrigada 💛 Cada pagamento ajuda a manter a nossa roça viva. N'tondele! 🙏🏿${ev}`;
+  return`Mukuiu, *${dijina}* 🙏🏿
+
+Recebi seu pagamento, muito obrigada. Cada contribuição ajuda a manter a nossa roça viva.
+
+Mukuiu N'Zamby. N'tondele!${ev}`;
+};
 
 // ─── LOGO — imagem real com fallback Dikenga ─────────────────────────────────
 const DikeingaFallback=()=>(
@@ -387,6 +417,9 @@ function ModalPagamentos({mb,pays,payDates,toggle,lancar,proxs={},onClose,mesAtu
   const tot=MC.reduce((s,_,i)=>s+(gp(i+1)?mb.taxa:0),0);
   const esp=mb.taxa*mesesAtivos(mb,ano),pct=esp>0?Math.round((tot/esp)*100):0;
   const mesesAbertos=MC.filter((_,i)=>i+1<=mesAtual&&ativoEm(mb,ano,i+1)&&gp(i+1)===null);
+  // Em dia = pagante sem nenhum mês vencido (anterior ao mês corrente) em aberto
+  const limVenc=ano<ANO_ATUAL?12:ano>ANO_ATUAL?0:MES_ATUAL-1;
+  const emDia=mb.taxa>0&&MC.every((_,i)=>i+1>limVenc||!ativoEm(mb,ano,i+1)||gp(i+1)!==null);
   const tel=mb.telefone?mb.telefone.replace(/\D/g,""):"";
   const abrirWA=msg=>{
     if(!tel){alert("Adicione o telefone no cadastro (✏) para usar o WhatsApp.");return;}
@@ -475,8 +508,9 @@ function ModalPagamentos({mb,pays,payDates,toggle,lancar,proxs={},onClose,mesAtu
                 <button key={"c"+es} onClick={()=>{if(mesesAbertos.length===0){alert("Nenhum mês em aberto.");return;}abrirWA(msgCobranca(mb.dijina,mesesAbertos,mesesAbertos.length*mb.taxa,es));}} style={{flex:"1 1 45%",background:mesesAbertos.length>0&&tel?C.terra+"22":"#EEE",border:`2px solid ${mesesAbertos.length>0&&tel?C.terra:C.brd}`,color:mesesAbertos.length>0&&tel?C.siena:C.inkFade,borderRadius:7,padding:"9px 12px",cursor:mesesAbertos.length>0&&tel?"pointer":"not-allowed",fontSize:12,fontWeight:"bold"}}>
                   🔔 Cobrar ({rot}){mesesAbertos.length>0?` · ${mesesAbertos.length}`:""}</button>))}
               {[["formal","formal"],["leve","despojada"]].map(([es,rot])=>(
-                <button key={"a"+es} onClick={()=>abrirWA(msgAgradecimento(mb.dijina,es))} style={{flex:"1 1 45%",background:tel?C.ok+"22":"#EEE",border:`2px solid ${tel?C.ok:C.brd}`,color:tel?C.ok:C.inkFade,borderRadius:7,padding:"9px 12px",cursor:tel?"pointer":"not-allowed",fontSize:12,fontWeight:"bold"}}>🙏 Agradecer ({rot})</button>))}
+                <button key={"a"+es} onClick={()=>abrirWA(msgAgradecimento(mb.dijina,es,emDia))} style={{flex:"1 1 45%",background:tel?C.ok+"22":"#EEE",border:`2px solid ${tel?C.ok:C.brd}`,color:tel?C.ok:C.inkFade,borderRadius:7,padding:"9px 12px",cursor:tel?"pointer":"not-allowed",fontSize:12,fontWeight:"bold"}}>🙏 Agradecer ({rot})</button>))}
             </div>
+            <div style={{marginTop:8,fontSize:11,color:C.inkFade}}>Agradecimento: <strong style={{color:emDia?C.ok:C.inkMid}}>{emDia?"especial (em dia)":"simples"}</strong></div>
             {mesesAbertos.length>0&&<div style={{marginTop:8,fontSize:11,color:C.inkFade}}>Em aberto: <strong style={{color:C.terra}}>{mesesAbertos.join(", ")}</strong></div>}
             <PixBox/>
           </div>}
